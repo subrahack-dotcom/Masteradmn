@@ -119,7 +119,7 @@ app.get('/api/bots', auth, async (_req, res) => {
 });
 app.post('/api/bots/connect', auth, async (req, res) => {
   const { name, apiUrl, secretKey } = req.body || {};
-  if (!String(name || '').trim() || String(name).length > 120 || String(secretKey || '').trim().length < 32) return res.status(400).json({ ok: false, error: 'Bot name and a Secret API Key of at least 32 characters are required.' });
+  if (!String(name || '').trim() || String(name).length > 120 || !String(secretKey || '').trim().length) return res.status(400).json({ ok: false, error: 'Bot name and a Secret API Key is required.' });
   try {
     const cleanUrl = await validateBotUrl(apiUrl);
     // Encrypt once, then verify the remote endpoint before saving credentials.
@@ -199,6 +199,32 @@ app.post('/api/bots/:id/apply', auth, async (req, res) => {
     res.status(502).json({ ok: false, error: err.message });
   }
 });
+async function callManage(req, res, path, method='GET') {
+  const bot = await getBot(Number(req.params.id));
+  if (!bot) return res.status(404).json({ ok:false, error:'Bot not found.' });
+  try {
+    const result = await remoteCall(bot, path, { method, body: ['POST','PATCH','PUT'].includes(method) ? (req.body || {}) : undefined });
+    await logAction(bot.id, `MANAGE_${method}`, 'SUCCESS', { path });
+    res.json(result);
+  } catch (err) {
+    await logAction(bot.id, `MANAGE_${method}`, 'FAILED', { path, error:err.message });
+    res.status(502).json({ ok:false, error:err.message });
+  }
+}
+app.get('/api/bots/:id/manage/catalog', auth, (req,res)=>callManage(req,res,'/central-manager/manage/catalog'+(req.query.game?'?game='+encodeURIComponent(req.query.game):'')));
+app.post('/api/bots/:id/manage/category/rename', auth, (req,res)=>callManage(req,res,'/central-manager/manage/category/rename','POST'));
+app.post('/api/bots/:id/manage/category/delete', auth, (req,res)=>callManage(req,res,'/central-manager/manage/category/delete','POST'));
+app.patch('/api/bots/:id/manage/products/:productId', auth, (req,res)=>callManage(req,res,`/central-manager/manage/products/${encodeURIComponent(req.params.productId)}`,'PATCH'));
+app.delete('/api/bots/:id/manage/products/:productId', auth, (req,res)=>callManage(req,res,`/central-manager/manage/products/${encodeURIComponent(req.params.productId)}`,'DELETE'));
+app.patch('/api/bots/:id/manage/plans/:planId', auth, (req,res)=>callManage(req,res,`/central-manager/manage/plans/${encodeURIComponent(req.params.planId)}`,'PATCH'));
+app.post('/api/bots/:id/manage/products/move', auth, (req,res)=>callManage(req,res,'/central-manager/manage/products/move','POST'));
+app.get('/api/bots/:id/manage/inventory', auth, (req,res)=>callManage(req,res,'/central-manager/manage/inventory?limit=2000'));
+app.get('/api/bots/:id/manage/roles', auth, (req,res)=>callManage(req,res,'/central-manager/manage/roles'));
+app.patch('/api/bots/:id/manage/inventory/:keyId', auth, (req,res)=>callManage(req,res,`/central-manager/manage/inventory/${encodeURIComponent(req.params.keyId)}`,'PATCH'));
+app.delete('/api/bots/:id/manage/inventory/:keyId', auth, (req,res)=>callManage(req,res,`/central-manager/manage/inventory/${encodeURIComponent(req.params.keyId)}`,'DELETE'));
+app.post('/api/bots/:id/manage/inventory', auth, (req,res)=>callManage(req,res,'/central-manager/manage/inventory','POST'));
+app.patch('/api/bots/:id/manage/roles/:userId', auth, (req,res)=>callManage(req,res,`/central-manager/manage/roles/${encodeURIComponent(req.params.userId)}`,'PATCH'));
+
 app.post('/api/bulk/bots/apply', auth, async (req, res) => {
   const ids = Array.isArray(req.body?.bot_ids) ? [...new Set(req.body.bot_ids.map(Number).filter(x => Number.isInteger(x) && x > 0))] : [];
   if (!ids.length || ids.length > 30) return res.status(400).json({ ok: false, error: 'Select between 1 and 30 bots.' });

@@ -28,7 +28,7 @@ Set `VITE_API_BASE_URL` to the Railway backend HTTPS URL. Set Vercel root direct
 
 ## Connect a bot
 
-Each target bot server must have a random `CENTRAL_MANAGER_API_KEY` environment variable of at least 32 characters and implement:
+Each target bot server must have a random `CENTRAL_MANAGER_API_KEY` environment variable (any non-empty length) and implement:
 
 - `GET /central-manager/capabilities`
 - `GET /central-manager/catalog?include=glory`
@@ -63,3 +63,16 @@ Use HTTPS only. Bot secrets are encrypted with AES-256-GCM in the Central Manage
 This package can be syntax/build checked locally, but live Railway, Telegram, FamGateway and supplier transactions require your credentials and deployment. Test with a non-critical product and a small order before production use.
 
 A reusable aiohttp route wrapper for other Python bots is provided in `agent/aiohttp_agent.py`; each bot still needs to provide callbacks that read/write its own catalogue schema.
+
+## Panel Army live management endpoints
+
+The Panel Army bot integration exposes authenticated Central Manager operations for:
+- Live catalogue, game and category retrieval.
+- Category rename/delete; product rename/delete; bulk product moves across Panel Army games/categories.
+- Plan role-price editing (User/Seller/Reseller).
+- Local stock inventory, key import, status changes and key deletion.
+- Seller/Reseller account listing and role changes.
+
+All management calls are proxied by this backend and authenticated using the encrypted per-bot API secret. Destructive category/product deletes permanently remove catalogue rows, plans and local keys; order/payment history is retained with product/plan references detached. Export/backup before destructive operations.
+
+The `game` dimension is used only for Panel Army. Other bots use category → product → plan navigation and must implement their own compatible management endpoints before these live management controls can be used with them.
