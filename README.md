@@ -1,0 +1,65 @@
+# Panel Army Central Manager
+
+A separate React dashboard + Node.js API for connecting independently hosted Telegram bots and publishing selected AdminShops catalog products. It does not move or share the connected bots' databases; it sends authenticated HTTPS requests to each bot's own integration endpoints.
+
+## Architecture
+
+- `frontend/`: React + Vite dashboard (deploy to Vercel).
+- `backend/`: Express API + PostgreSQL (deploy to Railway).
+- Connected bot: must expose the `/central-manager/*` API contract. This Panel Army build includes the receiver endpoints in `main.py`.
+- The bot's own server keeps its `ADMINSHOPS_API_TOKEN`; the dashboard never receives it.
+
+## Backend environment (Railway)
+
+Copy `backend/.env.example` to Railway variables:
+
+- `DATABASE_URL`: dedicated PostgreSQL connection for the Central Manager.
+- `CENTRAL_ADMIN_USERNAME`, `CENTRAL_ADMIN_PASSWORD`: dashboard login.
+- `CENTRAL_JWT_SECRET`: long random JWT signing secret.
+- `BOT_SECRET_ENCRYPTION_KEY`: exactly 64 hexadecimal characters (32 bytes), used to encrypt connected bot keys at rest.
+- `CORS_ORIGINS`: comma-separated exact Vercel origin(s).
+- `PORT`: Railway supplies this automatically.
+
+The API creates its own tables at startup. It does not modify the connected bots' databases. Generate the encryption key with `openssl rand -hex 32`; generate each bot shared key separately with `openssl rand -hex 32`.
+
+## Frontend environment (Vercel)
+
+Set `VITE_API_BASE_URL` to the Railway backend HTTPS URL. Set Vercel root directory to `central-manager/frontend`; build command `npm run build`; output directory `dist`.
+
+## Connect a bot
+
+Each target bot server must have a random `CENTRAL_MANAGER_API_KEY` environment variable of at least 32 characters and implement:
+
+- `GET /central-manager/capabilities`
+- `GET /central-manager/catalog?include=glory`
+- `POST /central-manager/listing/preview`
+- `POST /central-manager/listing/apply`
+
+Every request uses `Authorization: Bearer <CENTRAL_MANAGER_API_KEY>`. This Panel Army build implements those endpoints. For other bots, add the same contract and a database-specific catalogue adapter before connecting them. A Telegram bot token alone cannot modify another bot's database.
+
+## Panel Army bot variables
+
+Keep all existing bot variables. Add:
+
+- `ADMINSHOPS_API_TOKEN`: used only by the bot server to fetch the catalog and generate orders.
+- `CENTRAL_MANAGER_API_KEY`: shared secret entered into the website when connecting this bot.
+
+The Panel Army receiver uses the bot's own PostgreSQL database and creates API-sourced products only. It groups same-name catalog records into plans, maps `default_user_price` to normal-user price, `price` to seller price, and `default_reseller_price` to reseller price. `price_usd` is ignored. Category detection uses `NONROOT+ IOS`, `NONROOT`, `IOS`, `ROOT`, and `GUILD GLORY`.
+
+## Listing safety
+
+- Existing manual products are skipped and never renamed or overwritten.
+- Existing manual plans, PIDs, keys and stock are not modified.
+- Existing API-owned plans refresh their normal, seller and reseller INR prices from the catalog; manual-owned plans and their PIDs are never changed.
+- Duplicate supplier PIDs and duplicate durations are skipped.
+- Fetch-all and manual product selection are supported; review the preview before publishing.
+
+## Security
+
+Use HTTPS only. Bot secrets are encrypted with AES-256-GCM in the Central Manager database. The API URL is checked against local/private addresses to reduce SSRF risk. Do not commit `.env` files, Telegram tokens, provider keys, database URLs or encryption keys.
+
+## Important test limits
+
+This package can be syntax/build checked locally, but live Railway, Telegram, FamGateway and supplier transactions require your credentials and deployment. Test with a non-critical product and a small order before production use.
+
+A reusable aiohttp route wrapper for other Python bots is provided in `agent/aiohttp_agent.py`; each bot still needs to provide callbacks that read/write its own catalogue schema.
