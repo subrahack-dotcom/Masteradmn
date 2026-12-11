@@ -5,7 +5,7 @@
 - Replace the bot files with this package and deploy using the existing Railway service.
 - Keep the existing `DATABASE_URL`; the bot applies additive migrations at startup.
 - Keep existing tokens and settings. Confirm `ADMINSHOPS_API_TOKEN` is present.
-- Generate a separate shared key: `openssl rand -hex 32`.
+- Choose any non-empty shared key (no character-length limit is enforced); a longer, random key is safer.
 - Set that value as `CENTRAL_MANAGER_API_KEY` in the Panel Army Railway service.
 - Do not add the Telegram bot token to the Central Manager website.
 
