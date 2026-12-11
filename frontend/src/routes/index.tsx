@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import CentralManager from "@/components/CentralManager";
-import cmCss from "@/components/central-manager.css?url";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -16,7 +15,6 @@ export const Route = createFileRoute("/")({
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" },
-      { rel: "stylesheet", href: cmCss },
     ],
   }),
   component: CentralManager,

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import './central-manager.css';
 import { Activity, ArrowDownToLine, Bot, Check, CheckCircle2, ChevronRight, CircleAlert, Clock3, CloudDownload, Code2, Crown, Gamepad2, KeyRound, Layers3, Link2, Menu, Boxes, Users, ScrollText, LayoutDashboard, LoaderCircle, LogOut, Package, Plus, RefreshCw, Search, Server, ShieldCheck, Trash2, X } from 'lucide-react';
 
 const API = '';
