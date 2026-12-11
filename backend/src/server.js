@@ -179,7 +179,10 @@ app.post('/api/bots/:id/preview', auth, async (req, res) => {
   const bot = await getBot(Number(req.params.id));
   if (!bot) return res.status(404).json({ ok: false, error: 'Bot not found.' });
   try {
-    const result = await remoteCall(bot, '/central-manager/listing/preview', { method: 'POST', body: req.body || {} });
+    const settings = await pool.query('SELECT config FROM bot_feature_settings WHERE bot_id=$1', [bot.id]);
+    const config = settings.rows[0]?.config || {};
+    const body = { ...(req.body || {}), price_sources: config.price_sources || req.body?.price_sources, price_adjustments: config.price_adjustments || req.body?.price_adjustments };
+    const result = await remoteCall(bot, '/central-manager/listing/preview', { method: 'POST', body });
     await logAction(bot.id, 'LISTING_PREVIEW', 'SUCCESS', { selected_count: result.data?.selected_count || 0 });
     res.json({ ok: true, data: result.data || {} });
   } catch (err) {
@@ -195,7 +198,9 @@ app.post('/api/bots/:id/apply', auth, async (req, res) => {
     if (settings.rows[0]?.config?.features?.auto_listing === false) {
       return res.status(403).json({ ok:false, error:'Automatic listing is disabled for this bot in Bot Configuration.' });
     }
-    const result = await remoteCall(bot, '/central-manager/listing/apply', { method: 'POST', body: req.body || {} });
+    const config = settings.rows[0]?.config || {};
+    const body = { ...(req.body || {}), price_sources: config.price_sources || req.body?.price_sources, price_adjustments: config.price_adjustments || req.body?.price_adjustments };
+    const result = await remoteCall(bot, '/central-manager/listing/apply', { method: 'POST', body });
     await logAction(bot.id, 'LISTING_APPLY', 'SUCCESS', result.data || {});
     res.json({ ok: true, data: result.data || {} });
   } catch (err) {
@@ -265,7 +270,7 @@ app.post('/api/bulk/bots/apply', auth, async (req, res) => {
         outcomes.push(outcome); await logAction(id, 'BULK_LISTING_APPLY', 'SKIPPED', outcome); continue;
       }
       // A category-only bot must not receive a game filter copied from another bot.
-      const listing = { ...(req.body?.listing || {}) };
+      const listing = { ...(req.body?.listing || {}), price_sources: config.price_sources || req.body?.listing?.price_sources, price_adjustments: config.price_adjustments || req.body?.listing?.price_adjustments };
       if (config.catalog?.mode !== 'game_category_product_plan') delete listing.game;
       // Preview against each target's own catalog before publishing the same PID selection.
       const preview = await remoteCall(bot, '/central-manager/listing/preview', { method: 'POST', body: listing });
@@ -289,6 +294,7 @@ const DEFAULT_BOT_CONFIG = {
   catalog: { mode: 'category_product_plan', game_selection: false },
   roles: { user: true, seller: true, reseller: true },
   features: { wallet: true, local_stock: true, auto_listing: true, bulk_listing: true },
+  price_sources: { user: 'userprice', seller: 'price', reseller: 'reseller_price' },
   price_adjustments: { user: 0, seller: 0, reseller: 0 }
 };
 function normalizeBotConfig(input = {}) {
@@ -309,7 +315,8 @@ function normalizeBotConfig(input = {}) {
       auto_listing: features.auto_listing !== false,
       bulk_listing: features.bulk_listing === true
     },
-    price_adjustments: Object.fromEntries(['user','seller','reseller'].map(role => [role, Math.max(-100000, Math.min(100000, Number.isFinite(Number(adjustments[role])) ? Number(adjustments[role]) : 0))]))
+    price_sources: Object.fromEntries(['user','seller','reseller'].map(role => [role, ['price','userprice','reseller_price'].includes(input?.price_sources?.[role]) ? input.price_sources[role] : DEFAULT_BOT_CONFIG.price_sources[role]])),
+    price_adjustments: Object.fromEntries(['user','seller','reseller'].map(role => { const raw = adjustments[role]; const n = raw === '' || raw == null ? 0 : Number(raw); return [role, Math.max(-100000, Math.min(100000, Number.isFinite(n) ? n : 0))]; }))
   };
 }
 app.get('/api/bots/:id/settings', auth, async (req, res) => {

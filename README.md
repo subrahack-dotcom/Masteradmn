@@ -44,7 +44,7 @@ Keep all existing bot variables. Add:
 - `ADMINSHOPS_API_TOKEN`: used only by the bot server to fetch the catalog and generate orders.
 - `CENTRAL_MANAGER_API_KEY`: shared secret entered into the website when connecting this bot.
 
-The Panel Army receiver uses the bot's own PostgreSQL database and creates API-sourced products only. It groups same-name catalog records into plans, maps `default_user_price` to normal-user price, `price` to seller price, and `default_reseller_price` to reseller price. `price_usd` is ignored. Category detection uses `NONROOT+ IOS`, `NONROOT`, `IOS`, `ROOT`, and `GUILD GLORY`.
+The Panel Army receiver uses the bot's own PostgreSQL database and creates API-sourced products only. It groups same-name catalog records into plans, uses the per-role source selection in Bot Configuration (defaults: `default_user_price` for User, `price` for Seller, and `default_reseller_price` for Reseller), with optional positive or negative fixed INR adjustments. `price_usd` is ignored. Category detection uses `NONROOT+ IOS`, `NONROOT`, `IOS`, `ROOT`, and `GUILD GLORY`.
 
 ## Listing safety
 
@@ -79,8 +79,8 @@ The `game` dimension is used only for Panel Army. Other bots use category → pr
 
 ## Bot-specific configuration
 
-The existing dashboard includes a Bot Configuration tab. Its catalog hierarchy, enabled roles, capability flags and fixed INR role adjustments are stored per connected bot in the Central Manager database. The backend creates the additive `bot_feature_settings` table automatically when it starts.
+The existing dashboard includes a Bot Configuration tab. Its catalog hierarchy, enabled roles, capability flags, per-role supplier price source selections, and signed fixed INR role adjustments are stored per connected bot in the Central Manager database. The backend creates the additive `bot_feature_settings` table automatically when it starts.
 
-The manager enforces the controls it owns: automatic listing, bulk listing, local-stock routes and role assignment. Bulk listing checks each target bot independently, strips the game filter for category-only bots, previews the target's own catalogue, and skips incompatible/disabled targets. The bot-side API remains authoritative for data and actions. In particular, global role adjustments and wallet capability metadata do not magically rewrite remote runtime pricing or wallet logic; use the existing per-plan role-price editor for actual plan price changes.
+The manager enforces the controls it owns: automatic listing, bulk listing, local-stock routes and role assignment. Bulk listing checks each target bot independently, strips the game filter for category-only bots, previews the target's own catalogue, and skips incompatible/disabled targets. The bot-side API remains authoritative for data and actions. In particular, global role adjustments and wallet capability metadata do not magically rewrite remote runtime pricing or wallet logic; the configured role price source and adjustment are applied during catalog preview and publish; use the per-plan role-price editor for later manual changes.
 
 This release does not add new bot creation, customer bot integrations, or PanelPay integration. Panel Army bot source is retained unchanged in this Central Manager-only update.

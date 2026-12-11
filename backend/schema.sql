@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS bot_feature_settings (
     "catalog": {"mode":"category_product_plan","game_selection":false},
     "roles": {"user":true,"seller":true,"reseller":true},
     "features": {"wallet":true,"local_stock":true,"auto_listing":true,"bulk_listing":true},
+    "price_sources": {"user":"userprice","seller":"price","reseller":"reseller_price"},
     "price_adjustments": {"user":0,"seller":0,"reseller":0}
   }'::jsonb,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
