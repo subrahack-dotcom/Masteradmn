@@ -10,8 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { type ReactNode } from "react";
 
-import "../styles.css";
-import "../components/central-manager.css";
+import appCss from "../styles.css?url";
 
 function NotFoundComponent() {
   return (
@@ -86,6 +85,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
+      {
+        rel: "stylesheet",
+        href: appCss,
+      },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
   }),

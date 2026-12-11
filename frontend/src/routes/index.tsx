@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import CentralManager from "@/components/CentralManager";
+import "@/components/central-manager.css";
 
 export const Route = createFileRoute("/")({
   head: () => ({

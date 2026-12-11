@@ -1,9 +1,7 @@
 {
   "name": "panel-army-central-manager",
   "private": true,
-  "sideEffects": [
-    "**/*.css"
-  ],
+  "sideEffects": false,
   "type": "module",
   "scripts": {
     "dev": "vite dev",
