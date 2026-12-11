@@ -76,3 +76,11 @@ The Panel Army bot integration exposes authenticated Central Manager operations 
 All management calls are proxied by this backend and authenticated using the encrypted per-bot API secret. Destructive category/product deletes permanently remove catalogue rows, plans and local keys; order/payment history is retained with product/plan references detached. Export/backup before destructive operations.
 
 The `game` dimension is used only for Panel Army. Other bots use category → product → plan navigation and must implement their own compatible management endpoints before these live management controls can be used with them.
+
+## Bot-specific configuration
+
+The existing dashboard includes a Bot Configuration tab. Its catalog hierarchy, enabled roles, capability flags and fixed INR role adjustments are stored per connected bot in the Central Manager database. The backend creates the additive `bot_feature_settings` table automatically when it starts.
+
+The manager enforces the controls it owns: automatic listing, bulk listing, local-stock routes and role assignment. Bulk listing checks each target bot independently, strips the game filter for category-only bots, previews the target's own catalogue, and skips incompatible/disabled targets. The bot-side API remains authoritative for data and actions. In particular, global role adjustments and wallet capability metadata do not magically rewrite remote runtime pricing or wallet logic; use the existing per-plan role-price editor for actual plan price changes.
+
+This release does not add new bot creation, customer bot integrations, or PanelPay integration. Panel Army bot source is retained unchanged in this Central Manager-only update.

@@ -191,6 +191,10 @@ app.post('/api/bots/:id/apply', auth, async (req, res) => {
   const bot = await getBot(Number(req.params.id));
   if (!bot) return res.status(404).json({ ok: false, error: 'Bot not found.' });
   try {
+    const settings = await pool.query('SELECT config FROM bot_feature_settings WHERE bot_id=$1', [bot.id]);
+    if (settings.rows[0]?.config?.features?.auto_listing === false) {
+      return res.status(403).json({ ok:false, error:'Automatic listing is disabled for this bot in Bot Configuration.' });
+    }
     const result = await remoteCall(bot, '/central-manager/listing/apply', { method: 'POST', body: req.body || {} });
     await logAction(bot.id, 'LISTING_APPLY', 'SUCCESS', result.data || {});
     res.json({ ok: true, data: result.data || {} });
@@ -218,12 +222,30 @@ app.patch('/api/bots/:id/manage/products/:productId', auth, (req,res)=>callManag
 app.delete('/api/bots/:id/manage/products/:productId', auth, (req,res)=>callManage(req,res,`/central-manager/manage/products/${encodeURIComponent(req.params.productId)}`,'DELETE'));
 app.patch('/api/bots/:id/manage/plans/:planId', auth, (req,res)=>callManage(req,res,`/central-manager/manage/plans/${encodeURIComponent(req.params.planId)}`,'PATCH'));
 app.post('/api/bots/:id/manage/products/move', auth, (req,res)=>callManage(req,res,'/central-manager/manage/products/move','POST'));
-app.get('/api/bots/:id/manage/inventory', auth, (req,res)=>callManage(req,res,'/central-manager/manage/inventory?limit=2000'));
+async function requireBotFeature(req, res, feature) {
+  const id = Number(req.params.id);
+  const bot = await getBot(id);
+  if (!bot) { res.status(404).json({ ok:false, error:'Bot not found.' }); return false; }
+  const { rows } = await pool.query('SELECT config FROM bot_feature_settings WHERE bot_id=$1', [id]);
+  if (rows[0]?.config?.features?.[feature] === false) {
+    res.status(403).json({ ok:false, error:`${feature.replaceAll('_',' ')} is disabled for this bot in Bot Configuration.` });
+    return false;
+  }
+  return true;
+}
+app.get('/api/bots/:id/manage/inventory', auth, async (req,res)=>{ if(await requireBotFeature(req,res,'local_stock')) return callManage(req,res,'/central-manager/manage/inventory?limit=2000'); });
 app.get('/api/bots/:id/manage/roles', auth, (req,res)=>callManage(req,res,'/central-manager/manage/roles'));
-app.patch('/api/bots/:id/manage/inventory/:keyId', auth, (req,res)=>callManage(req,res,`/central-manager/manage/inventory/${encodeURIComponent(req.params.keyId)}`,'PATCH'));
-app.delete('/api/bots/:id/manage/inventory/:keyId', auth, (req,res)=>callManage(req,res,`/central-manager/manage/inventory/${encodeURIComponent(req.params.keyId)}`,'DELETE'));
-app.post('/api/bots/:id/manage/inventory', auth, (req,res)=>callManage(req,res,'/central-manager/manage/inventory','POST'));
-app.patch('/api/bots/:id/manage/roles/:userId', auth, (req,res)=>callManage(req,res,`/central-manager/manage/roles/${encodeURIComponent(req.params.userId)}`,'PATCH'));
+app.patch('/api/bots/:id/manage/inventory/:keyId', auth, async (req,res)=>{ if(await requireBotFeature(req,res,'local_stock')) return callManage(req,res,`/central-manager/manage/inventory/${encodeURIComponent(req.params.keyId)}`,'PATCH'); });
+app.delete('/api/bots/:id/manage/inventory/:keyId', auth, async (req,res)=>{ if(await requireBotFeature(req,res,'local_stock')) return callManage(req,res,`/central-manager/manage/inventory/${encodeURIComponent(req.params.keyId)}`,'DELETE'); });
+app.post('/api/bots/:id/manage/inventory', auth, async (req,res)=>{ if(await requireBotFeature(req,res,'local_stock')) return callManage(req,res,'/central-manager/manage/inventory','POST'); });
+app.patch('/api/bots/:id/manage/roles/:userId', auth, async (req,res)=>{
+  const role = String(req.body?.role || '').toLowerCase();
+  if (!['user','seller','reseller'].includes(role)) return res.status(400).json({ok:false,error:'Invalid role.'});
+  const { rows } = await pool.query('SELECT config FROM bot_feature_settings WHERE bot_id=$1', [Number(req.params.id)]);
+  const roles = rows[0]?.config?.roles;
+  if (roles && roles[role] === false) return res.status(403).json({ok:false,error:`The ${role} role is disabled for this bot.`});
+  return callManage(req,res,`/central-manager/manage/roles/${encodeURIComponent(req.params.userId)}`,'PATCH');
+});
 
 app.post('/api/bulk/bots/apply', auth, async (req, res) => {
   const ids = Array.isArray(req.body?.bot_ids) ? [...new Set(req.body.bot_ids.map(Number).filter(x => Number.isInteger(x) && x > 0))] : [];
@@ -233,14 +255,26 @@ app.post('/api/bulk/bots/apply', auth, async (req, res) => {
     const bot = await getBot(id);
     if (!bot) { outcomes.push({ bot_id: id, status: 'FAILED', error: 'Bot not found.' }); continue; }
     try {
+      const settingsResult = await pool.query('SELECT config FROM bot_feature_settings WHERE bot_id=$1', [id]);
+      const config = settingsResult.rows[0]?.config || {
+        catalog: { mode: bot.catalog_mode || 'category_product_plan' },
+        features: { bulk_listing: true }
+      };
+      if (config.features?.bulk_listing === false || config.features?.auto_listing === false) {
+        const outcome = { bot_id: id, bot_name: bot.name, status: 'SKIPPED', reason: 'Bulk or automatic listing is disabled for this bot.' };
+        outcomes.push(outcome); await logAction(id, 'BULK_LISTING_APPLY', 'SKIPPED', outcome); continue;
+      }
+      // A category-only bot must not receive a game filter copied from another bot.
+      const listing = { ...(req.body?.listing || {}) };
+      if (config.catalog?.mode !== 'game_category_product_plan') delete listing.game;
       // Preview against each target's own catalog before publishing the same PID selection.
-      const preview = await remoteCall(bot, '/central-manager/listing/preview', { method: 'POST', body: req.body?.listing || {} });
+      const preview = await remoteCall(bot, '/central-manager/listing/preview', { method: 'POST', body: listing });
       const selectedCount = Number(preview.data?.selected_count || 0);
       if (!selectedCount) {
         const outcome = { bot_id: id, bot_name: bot.name, status: 'SKIPPED', reason: 'No matching catalog plans on this bot.' };
         outcomes.push(outcome); await logAction(id, 'BULK_LISTING_APPLY', 'SKIPPED', outcome); continue;
       }
-      const applied = await remoteCall(bot, '/central-manager/listing/apply', { method: 'POST', body: req.body?.listing || {} });
+      const applied = await remoteCall(bot, '/central-manager/listing/apply', { method: 'POST', body: listing });
       const outcome = { bot_id: id, bot_name: bot.name, status: 'SUCCESS', data: applied.data || {} };
       outcomes.push(outcome); await logAction(id, 'BULK_LISTING_APPLY', 'SUCCESS', outcome.data);
     } catch (err) {
@@ -250,6 +284,65 @@ app.post('/api/bulk/bots/apply', auth, async (req, res) => {
   }
   res.json({ ok: true, outcomes });
 });
+
+const DEFAULT_BOT_CONFIG = {
+  catalog: { mode: 'category_product_plan', game_selection: false },
+  roles: { user: true, seller: true, reseller: true },
+  features: { wallet: true, local_stock: true, auto_listing: true, bulk_listing: true },
+  price_adjustments: { user: 0, seller: 0, reseller: 0 }
+};
+function normalizeBotConfig(input = {}) {
+  const mode = ['game_category_product_plan', 'category_product_plan'].includes(input?.catalog?.mode)
+    ? input.catalog.mode : DEFAULT_BOT_CONFIG.catalog.mode;
+  const roles = input?.roles || {};
+  const features = input?.features || {};
+  const adjustments = input?.price_adjustments || {};
+  const user = roles.user !== false;
+  const seller = roles.seller === true;
+  const reseller = roles.reseller === true;
+  return {
+    catalog: { mode, game_selection: mode === 'game_category_product_plan' && input?.catalog?.game_selection !== false },
+    roles: { user, seller, reseller },
+    features: {
+      wallet: features.wallet === true,
+      local_stock: features.local_stock === true,
+      auto_listing: features.auto_listing !== false,
+      bulk_listing: features.bulk_listing === true
+    },
+    price_adjustments: Object.fromEntries(['user','seller','reseller'].map(role => [role, Math.max(-100000, Math.min(100000, Number.isFinite(Number(adjustments[role])) ? Number(adjustments[role]) : 0))]))
+  };
+}
+app.get('/api/bots/:id/settings', auth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ ok:false, error:'Invalid bot ID.' });
+  const bot = await getBot(id);
+  if (!bot) return res.status(404).json({ ok:false, error:'Bot not found.' });
+  const { rows } = await pool.query('SELECT config,updated_at FROM bot_feature_settings WHERE bot_id=$1', [id]);
+  const config = rows[0]?.config || {
+    ...DEFAULT_BOT_CONFIG,
+    catalog: { mode: bot.catalog_mode || 'category_product_plan', game_selection: (bot.catalog_mode || 'category_product_plan') === 'game_category_product_plan' }
+  };
+  res.json({ ok:true, config, updated_at: rows[0]?.updated_at || null });
+});
+app.put('/api/bots/:id/settings', auth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ ok:false, error:'Invalid bot ID.' });
+  const bot = await getBot(id);
+  if (!bot) return res.status(404).json({ ok:false, error:'Bot not found.' });
+  const config = normalizeBotConfig(req.body || {});
+  if (!config.roles.user && !config.roles.seller && !config.roles.reseller)
+    return res.status(400).json({ ok:false, error:'At least one user role must remain enabled.' });
+  const { rows } = await pool.query(
+    `INSERT INTO bot_feature_settings(bot_id,config,updated_at) VALUES($1,$2::jsonb,NOW())
+     ON CONFLICT(bot_id) DO UPDATE SET config=EXCLUDED.config,updated_at=NOW()
+     RETURNING config,updated_at`,
+    [id, JSON.stringify(config)]
+  );
+  await pool.query('UPDATE connected_bots SET catalog_mode=$2,updated_at=NOW() WHERE id=$1', [id, config.catalog.mode]);
+  await logAction(id, 'BOT_FEATURE_SETTINGS_UPDATED', 'SUCCESS', { config: rows[0].config });
+  res.json({ ok:true, config: rows[0].config, updated_at: rows[0].updated_at });
+});
+
 app.get('/api/logs', auth, async (_req, res) => {
   const { rows } = await pool.query(`SELECT l.id,l.bot_id,b.name AS bot_name,l.action,l.status,l.details,l.created_at FROM manager_logs l LEFT JOIN connected_bots b ON b.id=l.bot_id ORDER BY l.created_at DESC LIMIT 100`);
   res.json({ ok: true, logs: rows });

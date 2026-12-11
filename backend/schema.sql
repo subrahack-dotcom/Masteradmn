@@ -23,3 +23,16 @@ CREATE TABLE IF NOT EXISTS manager_logs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS ix_manager_logs_created_at ON manager_logs(created_at DESC);
+
+
+-- Additive per-bot capability settings. Existing bot records and data are untouched.
+CREATE TABLE IF NOT EXISTS bot_feature_settings (
+  bot_id BIGINT PRIMARY KEY REFERENCES connected_bots(id) ON DELETE CASCADE,
+  config JSONB NOT NULL DEFAULT '{
+    "catalog": {"mode":"category_product_plan","game_selection":false},
+    "roles": {"user":true,"seller":true,"reseller":true},
+    "features": {"wallet":true,"local_stock":true,"auto_listing":true,"bulk_listing":true},
+    "price_adjustments": {"user":0,"seller":0,"reseller":0}
+  }'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

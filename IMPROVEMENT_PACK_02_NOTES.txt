@@ -1,0 +1,38 @@
+CENTRAL MANAGER — IMPROVEMENT PACK 02
+
+Project approach:
+- Incremental changes only; no rebuild.
+- Frontend baseline: user-supplied fixed Claude Central Manager ZIP.
+- Backend baseline: previous combined Panel Army + Central Manager project.
+- Panel Army bot source files preserved byte-for-byte from the previous combined project.
+
+Implemented:
+1. Tailwind v4 CSS entry:
+   - @import statements are at the top.
+   - Removed `source(none)` which was triggering LightningCSS parsing.
+   - Corrected @source path to `./` from frontend/src/styles.css so Tailwind scans the actual src tree.
+2. Route styling:
+   - central-manager.css is imported directly by the route component, ensuring Vite includes it in the route bundle.
+3. Per-bot settings:
+   - Additive bot_feature_settings PostgreSQL table, created idempotently from existing schema bootstrap.
+   - Authenticated GET /api/bots/:id/settings.
+   - Authenticated PUT /api/bots/:id/settings.
+   - Settings stored independently per connected bot.
+4. Existing Manage UI extended with Bot Configuration:
+   - Game > Category > Product > Plan OR Category > Product > Plan.
+   - User, Seller, Reseller role flags.
+   - Wallet, Local Stock, Auto Listing, Bulk Listing flags.
+   - Per-role fixed INR global price adjustments (negative/positive/zero).
+5. Saved catalog mode also updates connected_bots.catalog_mode; listing request includes game only for Game-based hierarchy.
+6. All existing Panel Army bot files remain unchanged.
+
+Important limitation:
+- These settings are Central Manager configuration metadata. They do not magically add role/listing behavior to a remote bot. Runtime enforcement and per-plan price overrides require bot-side API support in a future explicitly requested bot update.
+- No new bot integration or PanelPay integration performed.
+
+Verification:
+- ZIP integrity passed.
+- Node syntax check passed for Central Manager backend.
+- TypeScript transpile syntax check passed for CentralManager.jsx and route index.
+- Panel Army bot source files are byte-identical to original combined ZIP.
+- Full Vite production build not verified: npm install timed out in this environment. Run staging deployment and verify before production.

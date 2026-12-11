@@ -43,3 +43,13 @@ section.panel{scroll-margin-top:16px}
 @media(max-width:560px){.btn-label{display:none}.topbar h1{font-size:22px}.topbar p{display:none}.modal{padding:17px}.modal-actions>*{flex:1}}
 .side-label.section-gap{margin-top:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nav{width:100%;background:transparent;text-align:left}.nav:hover:not(:disabled){background:#141f36;color:#dce7ff}.page-size{padding:6px 8px;font-size:11px}
 @media(max-width:850px){.sidebar.mobile-open .side-label{display:block}}
+
+.bot-config-panel{background:linear-gradient(145deg,#111b2e,#0e1728);border:1px solid #263652;border-radius:16px;padding:20px;margin-top:14px}
+.config-group{border:1px solid #263652;background:#0c1628;border-radius:12px;padding:15px;margin:14px 0}
+.config-group h3{font:600 15px 'Space Grotesk';margin:0 0 5px}
+.config-group>.muted{font-size:12px;margin:0 0 12px}
+.config-option{display:flex;align-items:center;gap:10px;padding:10px 9px;border-top:1px solid #202e46;color:#c5d2e8;font-size:13px;cursor:pointer}
+.config-option input{accent-color:#7771ff;width:16px;height:16px}
+
+.price-adjust-option{justify-content:space-between}
+.price-adjust-option input{width:130px;background:#0b1424;color:#eef4ff;border:1px solid #2b3a58;border-radius:8px;padding:8px 10px;outline:0}
